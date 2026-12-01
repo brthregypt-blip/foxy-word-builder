@@ -361,12 +361,12 @@ const SFX = (()=>{
 })();
 
 // ---------- Arabic speech (best effort) ----------
-function speak(text){
+function speak(text, lang){
   if (SFX.isMuted()) return;
   try {
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'ar-EG'; u.rate = 0.85; u.pitch = 1.15;
-    const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.startsWith('ar'));
+    const lg = lang || 'ar-EG'; u.lang = lg; u.rate = 0.85; u.pitch = 1.15;
+    const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.startsWith(lg.slice(0,2)));
     if (v) u.voice = v;
     speechSynthesis.cancel();
     speechSynthesis.speak(u);
@@ -450,14 +450,20 @@ function wireMute(){
 
 // ---------- misc 3D helpers ----------
 function letterCube(ch, size=1.1, colors={}){
-  const c = Object.assign({face:'#ffffff', letter:'#E2571E', side:0xFF8A3D}, colors);
-  const tex = textTexture(ch, {fg:c.face === '#ffffff' ? '#E2571E' : c.face, outline:'#8A1538'});
+  // white cube, red letter on every side face
+  const tex = textTexture(ch, {w:256, h:256, bg:'#FFFFFF', fg:'#D62828', outline:null, fontScale:0.62, radius:24});
   const mats = [];
   for (let i=0;i<6;i++){
-    mats.push(new T.MeshStandardMaterial({color: c.side, roughness: 0.5, map: (i===4||i===5) ? tex : null}));
+    mats.push(new T.MeshStandardMaterial({color:0xFFFFFF, roughness:0.45, map: (i===4||i===5) ? tex : null}));
   }
   const m = new T.Mesh(new T.BoxGeometry(size, size, size), mats);
   m.castShadow = true;
+  return m;
+}
+
+// invisible, generous tap target (finger friendly)
+function hitBox(w, h, d){
+  const m = new T.Mesh(new T.BoxGeometry(w, h, d), new T.MeshBasicMaterial({transparent:true, opacity:0, depthWrite:false}));
   return m;
 }
 
@@ -486,24 +492,163 @@ function glowDisc(r=1, color=0xFFF3B0){
   return m;
 }
 
+
+// ================= alphabets, levels, journey, certificate =================
+const AR_ALPHA = [['ا','الألف'],['ب','الباء'],['ت','التاء'],['ث','الثاء'],['ج','الجيم'],['ح','الحاء'],['خ','الخاء'],['د','الدال'],['ذ','الذال'],['ر','الراء'],['ز','الزاي'],['س','السين'],['ش','الشين'],['ص','الصاد'],['ض','الضاد'],['ط','الطاء'],['ظ','الظاء'],['ع','العين'],['غ','الغين'],['ف','الفاء'],['ق','القاف'],['ك','الكاف'],['ل','اللام'],['م','الميم'],['ن','النون'],['ه','الهاء'],['و','الواو'],['ي','الياء']];
+const EN_ALPHA = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+const ALPHA_AR = AR_ALPHA.map(([ch,name],n)=>({ch, name, lang:'ar', n}));
+const ALPHA_EN = EN_ALPHA.map((ch,n)=>({ch, name:ch, lang:'en', n}));
+function chunk(arr, sizes){ const out=[]; let p=0; for (const s of sizes){ out.push(arr.slice(p,p+s)); p+=s; } return out; }
+const ALPHA_LEVELS = [...chunk(ALPHA_AR,[7,7,7,7]), ...chunk(ALPHA_EN,[7,7,6,6])];
+const pick = (arr, n) => arr.slice().sort(()=>Math.random()-0.5).slice(0,n);
+
+const Journey = (()=>{
+  let cfg = null, levels = [], flat = [], idx = 0, lastStars = 0;
+  const key = () => 'foxy_prog_' + cfg.gameId;
+  function injectCss(){
+    if (document.getElementById('journey-css')) return;
+    const s = document.createElement('style'); s.id = 'journey-css';
+    s.textContent = `
+    #jv { position:absolute; inset:0; display:none; align-items:center; justify-content:center; background:rgba(60,20,0,0.45); z-index:45; pointer-events:auto; overflow:auto; padding:10px; }
+    #jv.show { display:flex; }
+    #jv .card { background:#FFF8EE; border-radius:26px; padding:22px 26px; text-align:center; box-shadow:0 20px 60px rgba(0,0,0,0.35); max-width:min(92vw,560px); }
+    #jv h2 { color:#8A1538; font-size:28px; font-weight:800; margin-bottom:6px; }
+    #jv p { color:#B3541E; font-size:18px; font-weight:700; margin-bottom:14px; }
+    #jv .btn { display:inline-block; margin:5px; background:linear-gradient(135deg,#FF8A3D,#E2571E); color:#fff; border:none; font-family:inherit; font-size:18px; font-weight:800; padding:11px 24px; border-radius:999px; cursor:pointer; box-shadow:0 6px 16px rgba(226,87,30,0.4); min-height:46px; }
+    #jv .btn.alt { background:linear-gradient(135deg,#8A1538,#5E0E27); }
+    #jv .btn.soft { background:#fff; color:#B3541E; box-shadow:0 3px 10px rgba(0,0,0,0.15); }
+    #jv canvas { width:min(84vw,520px); max-height:44vh; object-fit:contain; border-radius:14px; box-shadow:0 6px 18px rgba(0,0,0,0.25); margin-bottom:10px; background:#fff; }
+    #jv input { font-family:inherit; font-size:20px; font-weight:800; text-align:center; border:3px solid #FF8A3D; border-radius:999px; padding:8px 16px; width:min(80vw,320px); color:#8A1538; margin-bottom:10px; outline:none; }
+    @media (max-height:480px){ #jv canvas { max-height:36vh; } #jv h2 { font-size:22px; } #jv .card { padding:12px 16px; } }`;
+    document.head.appendChild(s);
+    const d = document.createElement('div'); d.id = 'jv';
+    document.getElementById('hud').appendChild(d);
+  }
+  const box = () => document.getElementById('jv');
+  function save(){ try { localStorage.setItem(key(), String(idx)); } catch(e){} }
+  function pos(){
+    let n = idx;
+    for (let l=0;l<levels.length;l++){ if (n < levels[l].length) return {l, i:n}; n -= levels[l].length; }
+    const l = levels.length-1; return {l, i:levels[l].length};
+  }
+  function show(){
+    const p = pos(), lv = levels[p.l], item = flat[idx];
+    HUD.setTitle(cfg.title + ' · المستوى ' + (p.l+1) + '/' + levels.length);
+    HUD.progress(p.i, lv.length);
+    cfg.onItem(item, {level:p.l, index:p.i, size:lv.length, lang:item.lang});
+  }
+  function levelCard(doneLevel, next){
+    const el = box();
+    const nextLang = flat[idx] && flat[idx].lang;
+    const prevLang = levels[doneLevel][0].lang;
+    const switching = nextLang && prevLang !== nextLang;
+    el.innerHTML = '<div class="card"><h2>المستوى ' + (doneLevel+1) + ' خلص! 🎉</h2><p>' +
+      (switching ? 'برافو! خلّصت الحروف العربية كلها 🌟<br>يلا نبدأ الحروف الإنجليزية! 🔤' : 'شاطر يا بطل! ⭐ جاهز للمستوى ' + (doneLevel+2) + '؟') +
+      '</p><button class="btn" id="jv-next">المستوى ' + (doneLevel+2) + ' ➡️</button></div>';
+    el.classList.add('show');
+    document.getElementById('jv-next').onclick = () => { el.classList.remove('show'); next(); };
+  }
+  function drawCert(name){
+    const c = document.createElement('canvas'); c.width = 1000; c.height = 700;
+    const x = c.getContext('2d');
+    const g = x.createLinearGradient(0,0,0,700); g.addColorStop(0,'#FFF8EE'); g.addColorStop(1,'#FFE9CC');
+    x.fillStyle = g; x.fillRect(0,0,1000,700);
+    x.strokeStyle = '#F5832A'; x.lineWidth = 18; x.strokeRect(18,18,964,664);
+    x.strokeStyle = '#8A1538'; x.lineWidth = 4; x.strokeRect(46,46,908,608);
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    const F = (px)=> `800 ${px}px "Baloo Bhaijaan 2","Segoe UI",Tahoma,Arial`;
+    x.fillStyle = '#8A1538'; x.font = F(84); x.fillText('شهادة إنجاز 🏆', 500, 130);
+    x.font = F(110); x.fillText('🦊', 500, 252);
+    x.fillStyle = '#B3541E'; x.font = F(40); x.fillText('تمنح فوكسي هذه الشهادة للبطل / البطلة', 500, 342);
+    x.fillStyle = '#E2571E'; x.font = F(88); x.fillText(name || '..........', 500, 436);
+    x.strokeStyle = '#F5832A'; x.lineWidth = 4; x.beginPath(); x.moveTo(250,488); x.lineTo(750,488); x.stroke();
+    x.fillStyle = '#8A1538'; x.font = F(38);
+    const lines = cfg.certLines || ['لإنهاء كل مستويات لعبة «' + cfg.title + '»'];
+    lines.forEach((t,i)=> x.fillText(t, 500, 540 + i*48));
+    x.font = F(30); x.fillStyle = '#B3541E';
+    x.fillText('⭐ ⭐ ⭐', 500, 640);
+    x.font = F(24); x.textAlign = 'left'; x.fillText(new Date().toLocaleDateString('ar-EG'), 70, 640);
+    x.textAlign = 'right'; x.fillText('Impact Hub × Foxy', 930, 640);
+    return c;
+  }
+  function download(c, name){
+    const a = document.createElement('a'); a.href = c.toDataURL('image/jpeg', 0.9);
+    a.download = 'foxy-certificate' + (name ? '-' + name : '') + '.jpg'; document.body.appendChild(a); a.click(); a.remove();
+  }
+  function certificate(){
+    const el = box();
+    let name = '';
+    try { name = new URLSearchParams(location.search).get('kid') || localStorage.getItem('foxy_child_name') || ''; } catch(e){}
+    el.innerHTML = '<div class="card"><h2>🏆 مبروك! خلّصت اللعبة كلها!</h2><div id="jv-cv"></div>' +
+      '<div><input id="jv-name" placeholder="اكتب اسمك هنا" maxlength="24"></div>' +
+      '<div><button class="btn alt" id="jv-share">📔 انشر في يوميات Impact Hub</button> ' +
+      '<button class="btn" id="jv-dl">⬇️ حفظ الشهادة</button> <button class="btn soft" id="jv-again">🔄 ابدأ من جديد</button></div></div>';
+    const inp = document.getElementById('jv-name'); inp.value = name;
+    let cv = null;
+    function redraw(){
+      cv = drawCert(inp.value.trim());
+      const holder = document.getElementById('jv-cv'); holder.innerHTML = ''; holder.appendChild(cv);
+      try { localStorage.setItem('foxy_child_name', inp.value.trim()); } catch(e){}
+    }
+    redraw();
+    inp.oninput = redraw;
+    document.getElementById('jv-dl').onclick = () => download(cv, inp.value.trim());
+    document.getElementById('jv-share').onclick = () => {
+      if (window.parent && window.parent !== window){
+        const img = cv.toDataURL('image/jpeg', 0.82);
+        window.parent.postMessage({type:'foxy-certificate', gameId:cfg.gameId, gameTitle:cfg.title, childName:inp.value.trim(), image:img, caption: cfg.shareCaption || ('🏆 شهادة إنجاز: خلّص لعبة «' + cfg.title + '» كلها!')}, '*');
+        HUD.toast('جاري النشر في اليوميات… 📔', 2500);
+      } else {
+        download(cv, inp.value.trim());
+        HUD.toast('اتحفظت الشهادة. افتح اللعبة من تطبيق Impact Hub للنشر في اليوميات 📔', 3500);
+      }
+    };
+    document.getElementById('jv-again').onclick = () => { el.classList.remove('show'); idx = 0; HUD.stars = 0; document.getElementById('hud-stars').textContent = '⭐ 0'; save(); show(); };
+    el.classList.add('show');
+    SFX.win(); confettiBurst();
+  }
+  function confettiBurst(){ try { HUD.win; } catch(e){} const layer = document.getElementById('hud-confetti'); const emo=['🎉','⭐','🦊','✨','🎈','💛','🧡']; for(let i=0;i<44;i++){ const s=document.createElement('span'); s.textContent=emo[(Math.random()*emo.length)|0]; s.style.left=(Math.random()*100)+'%'; s.style.animationDelay=(Math.random()*0.8)+'s'; s.style.fontSize=(16+Math.random()*22)+'px'; layer.appendChild(s); setTimeout(()=>s.remove(),3800);} }
+  window.addEventListener('message', (ev)=>{
+    const d = ev.data;
+    if (d && d.type === 'foxy-certificate-result') HUD.toast(d.ok ? 'اتنشرت الشهادة في يوميات Impact Hub ✅' : (d.msg || 'ماقدرناش ننشر دلوقتي'), 3500);
+  });
+  return {
+    start(c){
+      cfg = c; levels = c.levels; flat = levels.flat();
+      injectCss();
+      let saved = 0; try { saved = parseInt(localStorage.getItem(key())) || 0; } catch(e){}
+      idx = (saved > 0 && saved < flat.length) ? saved : 0;
+      show();
+      if (idx > 0) HUD.toast('كمّلنا من حيث وقفت 🦊', 2200);
+    },
+    complete(){
+      const before = pos();
+      idx++; save();
+      if (idx >= flat.length){ certificate(); return; }
+      const after = pos();
+      if (after.l !== before.l) levelCard(before.l, show); else show();
+    },
+    get current(){ return flat[idx]; }
+  };
+})();
+
 // ===== Game 2: بناء الكلمات 3D (Word Builder) =====
 initScene({camPos:[0,6.2,12.5], camLook:[0,1.8,0], fitHalf:6.8,fitHalfV:8});
 HUD.setTitle('بناء الكلمات 🧱');
 wireMute();
 
-const WORDS = [
-  {w:'باب', pic:'🚪', say:'باب'}, {w:'قِط', pic:'🐱', say:'قط'}, {w:'كَلْب', pic:'🐶', say:'كلب'},
-  {w:'شَمْس', pic:'☀️', say:'شمس'}, {w:'قَمَر', pic:'🌙', say:'قمر'}, {w:'بَيْت', pic:'🏠', say:'بيت'},
-  {w:'تُفَّاح', pic:'🍎', say:'تفاح'}, {w:'أَسَد', pic:'🦁', say:'أسد'}
-];
-// base (skeleton) letters of each word for matching: strip diacritics
+// one word per letter of the alphabet (Arabic first, then English)
+const AR_WORDS = [['ا','أَرْنَب','🐰'],['ب','بَطَّة','🦆'],['ت','تِمْسَاح','🐊'],['ث','ثَعْلَب','🦊'],['ج','جَمَل','🐪'],['ح','حِصَان','🐴'],['خ','خَرُوف','🐑'],['د','دُبّ','🐻'],['ذ','ذُرَة','🌽'],['ر','رِيشَة','🪶'],['ز','زَرَافَة','🦒'],['س','سَمَكَة','🐟'],['ش','شَمْس','☀️'],['ص','صَقْر','🦅'],['ض','ضِفْدَع','🐸'],['ط','طَاوُوس','🦚'],['ظ','ظَرْف','✉️'],['ع','عِنَب','🍇'],['غ','غَزَال','🦌'],['ف','فِيل','🐘'],['ق','قِرْد','🐒'],['ك','كَلْب','🐶'],['ل','لَيْمُون','🍋'],['م','مَوْز','🍌'],['ن','نَحْلَة','🐝'],['ه','هِلَال','🌙'],['و','وَرْدَة','🌹'],['ي','يَد','✋']];
+const EN_WORDS = [['A','APPLE','🍎'],['B','BALL','⚽'],['C','CAT','🐱'],['D','DOG','🐶'],['E','EGG','🥚'],['F','FISH','🐟'],['G','GOAT','🐐'],['H','HAT','🎩'],['I','ICE','🧊'],['J','JET','✈️'],['K','KITE','🪁'],['L','LION','🦁'],['M','MOON','🌙'],['N','NUT','🥜'],['O','OWL','🦉'],['P','PIG','🐷'],['Q','QUEEN','👑'],['R','ROSE','🌹'],['S','SUN','☀️'],['T','TREE','🌳'],['U','UP','⬆️'],['V','VAN','🚐'],['W','WEB','🕸️'],['X','BOX','📦'],['Y','YAM','🍠'],['Z','ZEBRA','🦓']];
 const strip = s => s.replace(/[ً-ْٰ]/g, '');
+const WORD_ITEMS_AR = AR_WORDS.map(([ch,w,pic],n)=>({ch, w, pic, lang:'ar', n, say:strip(w)}));
+const WORD_ITEMS_EN = EN_WORDS.map(([ch,w,pic],n)=>({ch, w, pic, lang:'en', n, say:w.toLowerCase()}));
+const WORD_LEVELS = [...chunk(WORD_ITEMS_AR,[7,7,7,7]), ...chunk(WORD_ITEMS_EN,[7,7,6,6])];
 
-let round = 0, placed = 0, blocks = [], slots = [], busy = false;
+let cur = null, placed = 0, blocks = [], slots = [], busy = false;
 
 const fox = makeFox(1.15); fox.position.set(4.6, 0, 1.4); fox.rotation.y = -0.5; scene.add(fox);
 
-// podium + picture sign
 const podium = new T.Mesh(new T.BoxGeometry(6.4, 0.5, 1.6), new T.MeshStandardMaterial({color:PAL.wood, roughness:0.7}));
 podium.position.set(0, 0.25, 2.2); podium.castShadow = true; podium.receiveShadow = true; scene.add(podium);
 const picSign = signBoard('🚪', {w:3.4, h:2.6, fontScale:0.5, bg:'#FFFFFF'});
@@ -516,14 +661,15 @@ function setSign(sign, txt, opts){
   face.material.map = textTexture(txt, Object.assign({w:512, h:320, bg:'#FFFFFF', fg:'#E2571E', outline:'#8A1538', fontScale:0.5, radius:40}, opts||{}));
   face.material.map.needsUpdate = true;
 }
+const lettersOf = (w)=> Array.from(cur.lang==='ar' ? strip(w.w) : w.w).filter(c=>c!==' ');
 
 function buildSlots(n){
   for (const s of slots) scene.remove(s.mesh);
   slots = [];
   const total = 6.0, step = total / n;
   for (let i=0;i<n;i++){
-    // Arabic slots fill right to left: slot 0 (first letter) on the RIGHT
-    const x = 3.0 - step/2 - i*step;
+    // Arabic fills right to left, English left to right
+    const x = cur.lang==='ar' ? (3.0 - step/2 - i*step) : (-3.0 + step/2 + i*step);
     const mesh = glowDisc(0.42, 0xFFF3B0);
     mesh.position.set(x, 0.55, 2.2);
     scene.add(mesh);
@@ -539,12 +685,13 @@ function buildBlocks(letters){
   order.forEach((li, k)=>{
     const ch = letters[li];
     const mesh = letterCube(ch, 1.05);
+    const hb = hitBox(1.7, 1.7, 1.7); mesh.add(hb);
     const x = -4.0 + step/2 + k*step;
     mesh.position.set(x, 0.55, 5.2 + (k%2)*0.9);
     mesh.rotation.y = (Math.random()-0.5)*0.8;
     scene.add(mesh);
-    const b = {mesh, ch, letterIndex: li, home: mesh.position.clone(), taken:false, bobPhase: Math.random()*6};
-    mesh.userData.block = b;
+    const b = {mesh, hb, ch, letterIndex: li, home: mesh.position.clone(), taken:false, bobPhase: Math.random()*6};
+    mesh.userData.block = b; hb.userData.block = b;
     blocks.push(b);
   });
 }
@@ -558,23 +705,21 @@ onTick((t)=>{
   }
 });
 
-function startRound(){
-  const w = WORDS[round];
+function startItem(it){
+  cur = it;
   placed = 0; busy = false;
-  const letters = Array.from(strip(w.w)).filter(c=>c!==' ');
+  const letters = lettersOf(it);
   buildSlots(letters.length);
   buildBlocks(letters);
-  setSign(picSign, w.pic, {bg:'#FFFFFF', fg:'#E2571E', outline:null, fontScale:0.5});
-  setSign(wordSign, '؟ '.repeat(0) + '؟', {bg:'#8A1538', fg:'#fff', outline:null, fontScale:0.5});
-  HUD.setPrompt('كوّن كلمة ' + w.say + ' ' + w.pic);
-  HUD.progress(round, WORDS.length);
-  speak(w.say);
+  setSign(picSign, it.pic, {bg:'#FFFFFF', fg:'#E2571E', outline:null, fontScale:0.5});
+  setSign(wordSign, '؟', {bg:'#8A1538', fg:'#fff', outline:null, fontScale:0.5});
+  HUD.setPrompt((it.lang==='ar' ? 'كوّن كلمة ' : 'Build the word ') + it.say + ' ' + it.pic);
+  if (it.lang==='en') speak(it.say, 'en-US'); else speak(it.say);
 }
 
 function tapBlock(b){
   if (busy || b.taken) return;
-  const w = WORDS[round];
-  const letters = Array.from(strip(w.w)).filter(c=>c!==' ');
+  const letters = lettersOf(cur);
   const need = letters[placed];
   if (b.ch === need){
     busy = true; b.taken = true;
@@ -593,8 +738,8 @@ function tapBlock(b){
       slot.mesh.material.emissiveIntensity = 0.6;
       SFX.ok();
       placed++;
-      // show partial word on sign
-      setSign(wordSign, letters.slice(0,placed).join(''), {bg:'#8A1538', fg:'#fff', outline:null, fontScale:0.5});
+      const partial = letters.slice(0,placed).join('');
+      setSign(wordSign, partial, {bg:'#8A1538', fg:'#fff', outline:null, fontScale:0.5});
       busy = false;
       if (placed === letters.length) roundDone();
     });
@@ -603,35 +748,27 @@ function tapBlock(b){
     fox.userData.sad();
     const ox = b.mesh.position.x;
     tween(0.4, (e,k)=>{ b.mesh.position.x = ox + Math.sin(k*Math.PI*5)*0.14; }, ()=>{ b.mesh.position.x = ox; });
-    HUD.toast('جرب حرف تاني 🙂');
+    HUD.toast(cur.lang==='ar' ? 'جرب حرف تاني 🙂' : 'Try another letter 🙂');
   }
 }
 
 function roundDone(){
-  const w = WORDS[round];
   SFX.win();
   fox.userData.cheer();
   HUD.addStar(2);
-  speak(w.say);
-  setSign(wordSign, w.w, {bg:'#8A1538', fg:'#fff', outline:null, fontScale:0.5});
+  if (cur.lang==='en') speak(cur.say, 'en-US'); else speak(cur.say);
+  setSign(wordSign, cur.w, {bg:'#8A1538', fg:'#fff', outline:null, fontScale:0.5});
   HUD.toast('برافو! الكلمة صح 🌟');
-  round++;
-  setTimeout(()=>{
-    if (round >= WORDS.length){
-      HUD.win('بطل الكلمات! 🏆', 'بنيت كل الكلمات صح!', ()=>{ round = 0; HUD.stars = 0; document.getElementById('hud-stars').textContent='⭐ 0'; startRound(); });
-    } else startRound();
-  }, 1800);
+  setTimeout(()=>Journey.complete(), 1800);
 }
 
-const ray = new T.Raycaster();
 makePointer((r)=>{
   if (busy) return;
-  const meshes = blocks.filter(b=>!b.taken).map(b=>b.mesh);
-  const hits = r.intersectObjects(meshes, false);
+  const hits = r.intersectObjects(blocks.filter(b=>!b.taken).map(b=>b.hb), false);
   if (hits.length) tapBlock(hits[0].object.userData.block);
 });
 
-document.fonts.ready.then(()=>{ HUD.hideLoader(); startRound(); });
+document.fonts.ready.then(()=>{ HUD.hideLoader(); Journey.start({gameId:'word-builder', title:'بناء الكلمات', levels:WORD_LEVELS, onItem:(it)=>startItem(it), certLines:['لإنهاء كل مستويات بناء الكلمات:','كلمة لكل حرف عربي ثم إنجليزي']}); });
 
 </script>
 </body>
