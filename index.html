@@ -44,6 +44,14 @@
   #hud-confetti { position:absolute; inset:0; overflow:hidden; pointer-events:none; }
   #hud-confetti span { position:absolute; top:-40px; animation:fall 3s ease-in forwards; }
   @keyframes fall { to { transform:translateY(110vh) rotate(340deg); opacity:0.6; } }
+  html.narrow #hud-title { font-size:14px; padding:5px 12px; }
+  html.narrow #hud-stars { font-size:14px; padding:5px 10px; }
+  html.narrow #hud-mute { width:38px; height:38px; font-size:17px; }
+  html.narrow #hud-prompt { font-size:16px; padding:7px 14px; white-space:normal; text-align:center; width:max-content; max-width:92vw; top:76px; }
+  html.narrow #hud-toast { font-size:16px; bottom:60px; max-width:90vw; }
+  html.narrow #win-card { padding:22px 24px; } html.narrow #win-title { font-size:26px; } html.narrow #win-sub { font-size:16px; }
+  html.short #hud-top { padding:6px 10px; } html.short #hud-progress { top:48px; } html.short #hud-prompt { top:62px; font-size:15px; padding:5px 14px; }
+  html.short #hud-toast { bottom:14px; } html.short #hud-title { font-size:14px; padding:4px 12px; }
 </style>
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
 </head>
@@ -79,7 +87,8 @@ const tickFns = [];
 function onTick(fn){ tickFns.push(fn); }
 
 function initScene(opts = {}) {
-  const o = Object.assign({camPos:[0,6.8,14], camLook:[0,1.6,0], groundColor:PAL.grass}, opts);
+  const o = Object.assign({camPos:[0,6.8,14], camLook:[0,1.6,0], groundColor:PAL.grass, fitHalf:7.2}, opts);
+  FIT.pos = new T.Vector3(...o.camPos); FIT.look = new T.Vector3(...o.camLook); FIT.half = o.fitHalf; FIT.halfV = o.fitHalfV || 0;
   renderer = new T.WebGLRenderer({antialias:true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
   renderer.shadowMap.enabled = true;
@@ -130,10 +139,23 @@ function initScene(opts = {}) {
   return {renderer, scene, camera};
 }
 
+const FIT = {pos:null, look:null, half:7.2, halfV:0};
 function resize(){
-  camera.aspect = window.innerWidth / window.innerHeight;
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.aspect = w / h;
+  // pull the camera back until the whole play area fits horizontally (portrait phones) and vertically (short landscape)
+  const dir = FIT.pos.clone().sub(FIT.look);
+  const d0 = dir.length();
+  const tv = Math.tan(T.MathUtils.degToRad(camera.fov/2));
+  const th = tv * camera.aspect;
+  let k = Math.max(1, FIT.half / (d0*th));
+  if (FIT.halfV) k = Math.max(k, FIT.halfV / (d0*tv));
+  camera.position.copy(FIT.look).add(dir.multiplyScalar(k));
+  camera.lookAt(FIT.look);
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setSize(w, h);
+  document.documentElement.classList.toggle('narrow', w < 520);
+  document.documentElement.classList.toggle('short', h < 480);
 }
 
 // ---------- tiny tween engine ----------
@@ -465,7 +487,7 @@ function glowDisc(r=1, color=0xFFF3B0){
 }
 
 // ===== Game 2: بناء الكلمات 3D (Word Builder) =====
-initScene({camPos:[0,6.2,12.5], camLook:[0,1.8,0]});
+initScene({camPos:[0,6.2,12.5], camLook:[0,1.8,0], fitHalf:6.8,fitHalfV:5});
 HUD.setTitle('بناء الكلمات 🧱');
 wireMute();
 
