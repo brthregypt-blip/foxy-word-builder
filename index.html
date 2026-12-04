@@ -66,7 +66,7 @@
   <div id="hud-progress"></div>
   <div id="hud-prompt"></div>
   <div id="hud-toast"></div>
-  <div id="hud-loader"><div class="fox">🦊</div><div class="txt">فوكسي بيجهّز اللعبة…</div></div>
+  <div id="hud-loader"><div class="fox">🦊</div><div class="txt">فوكسي يجهّز اللعبة…</div></div>
   <div id="hud-win"><div id="win-card"><div id="win-title"></div><div id="win-sub"></div><button id="win-again">العب مرة أخرى 🔄</button></div></div>
   <div id="hud-confetti"></div>
 </div>
@@ -542,8 +542,8 @@ const Journey = (()=>{
     const nextLang = flat[idx] && flat[idx].lang;
     const prevLang = levels[doneLevel][0].lang;
     const switching = nextLang && prevLang !== nextLang;
-    el.innerHTML = '<div class="card"><h2>المستوى ' + (doneLevel+1) + ' خلص! 🎉</h2><p>' +
-      (switching ? 'برافو! خلّصت الحروف العربية كلها 🌟<br>يلا نبدأ الحروف الإنجليزية! 🔤' : 'شاطر يا بطل! ⭐ جاهز للمستوى ' + (doneLevel+2) + '؟') +
+    el.innerHTML = '<div class="card"><h2>المستوى ' + (doneLevel+1) + ' انتهى! 🎉</h2><p>' +
+      (switching ? 'أحسنت! أنهيت الحروف العربية كلها 🌟<br>هيا نبدأ الحروف الإنجليزية! 🔤' : 'أحسنت يا بطل! ⭐ جاهز للمستوى ' + (doneLevel+2) + '؟') +
       '</p><button class="btn" id="jv-next">المستوى ' + (doneLevel+2) + ' ➡️</button></div>';
     el.classList.add('show');
     document.getElementById('jv-next').onclick = () => { el.classList.remove('show'); next(); };
@@ -581,7 +581,7 @@ const Journey = (()=>{
     const el = box();
     let name = '';
     try { name = new URLSearchParams(location.search).get('kid') || localStorage.getItem('foxy_child_name') || ''; } catch(e){}
-    el.innerHTML = '<div class="card"><h2>🏆 مبروك! خلّصت اللعبة كلها!</h2><div id="jv-cv"></div>' +
+    el.innerHTML = '<div class="card"><h2>🏆 مبروك! أنهيت اللعبة كلها!</h2><div id="jv-cv"></div>' +
       '<div><input id="jv-name" placeholder="اكتب اسمك هنا" maxlength="24"></div>' +
       '<div><button class="btn alt" id="jv-share">📔 انشر في يوميات Impact Hub</button> ' +
       '<button class="btn" id="jv-dl">⬇️ حفظ الشهادة</button> <button class="btn soft" id="jv-again">🔄 ابدأ من جديد</button></div></div>';
@@ -598,11 +598,11 @@ const Journey = (()=>{
     document.getElementById('jv-share').onclick = () => {
       if (window.parent && window.parent !== window){
         const img = cv.toDataURL('image/jpeg', 0.82);
-        window.parent.postMessage({type:'foxy-certificate', gameId:cfg.gameId, gameTitle:cfg.title, childName:inp.value.trim(), image:img, caption: cfg.shareCaption || ('🏆 شهادة إنجاز: خلّص لعبة «' + cfg.title + '» كلها!')}, '*');
+        window.parent.postMessage({type:'foxy-certificate', gameId:cfg.gameId, gameTitle:cfg.title, childName:inp.value.trim(), image:img, caption: cfg.shareCaption || ('🏆 شهادة إنجاز: أنهى لعبة «' + cfg.title + '» كلها!')}, '*');
         HUD.toast('جاري النشر في اليوميات… 📔', 2500);
       } else {
         download(cv, inp.value.trim());
-        HUD.toast('اتحفظت الشهادة. افتح اللعبة من تطبيق Impact Hub للنشر في اليوميات 📔', 3500);
+        HUD.toast('تم حفظ الشهادة. افتح اللعبة من تطبيق Impact Hub للنشر في اليوميات 📔', 3500);
       }
     };
     document.getElementById('jv-again').onclick = () => { el.classList.remove('show'); idx = 0; HUD.stars = 0; document.getElementById('hud-stars').textContent = '⭐ 0'; save(); show(); };
@@ -612,7 +612,7 @@ const Journey = (()=>{
   function confettiBurst(){ try { HUD.win; } catch(e){} const layer = document.getElementById('hud-confetti'); const emo=['🎉','⭐','🦊','✨','🎈','💛','🧡']; for(let i=0;i<44;i++){ const s=document.createElement('span'); s.textContent=emo[(Math.random()*emo.length)|0]; s.style.left=(Math.random()*100)+'%'; s.style.animationDelay=(Math.random()*0.8)+'s'; s.style.fontSize=(16+Math.random()*22)+'px'; layer.appendChild(s); setTimeout(()=>s.remove(),3800);} }
   window.addEventListener('message', (ev)=>{
     const d = ev.data;
-    if (d && d.type === 'foxy-certificate-result') HUD.toast(d.ok ? 'اتنشرت الشهادة في يوميات Impact Hub ✅' : (d.msg || 'ماقدرناش ننشر دلوقتي'), 3500);
+    if (d && d.type === 'foxy-certificate-result') HUD.toast(d.ok ? 'تم نشر الشهادة في يوميات Impact Hub ✅' : (d.msg || 'لم نتمكن من النشر الآن'), 3500);
   });
   return {
     start(c){
@@ -621,7 +621,7 @@ const Journey = (()=>{
       let saved = 0; try { saved = parseInt(localStorage.getItem(key())) || 0; } catch(e){}
       idx = (saved > 0 && saved < flat.length) ? saved : 0;
       show();
-      if (idx > 0) HUD.toast('كمّلنا من حيث وقفت 🦊', 2200);
+      if (idx > 0) HUD.toast('أكملنا من حيث توقفت 🦊', 2200);
     },
     complete(){
       const before = pos();
@@ -750,7 +750,7 @@ function tapBlock(b){
     fox.userData.sad();
     const ox = b.mesh.position.x;
     tween(0.4, (e,k)=>{ b.mesh.position.x = ox + Math.sin(k*Math.PI*5)*0.14; }, ()=>{ b.mesh.position.x = ox; });
-    HUD.toast(cur.lang==='ar' ? 'جرب حرف تاني 🙂' : 'Try another letter 🙂');
+    HUD.toast(cur.lang==='ar' ? 'جرّب حرفًا آخر 🙂' : 'Try another letter 🙂');
   }
 }
 
@@ -760,7 +760,7 @@ function roundDone(){
   HUD.addStar(2);
   if (cur.lang==='en') speak(cur.say, 'en-US'); else speak(cur.say);
   setSign(wordSign, cur.w, {bg:'#8A1538', fg:'#fff', outline:null, fontScale:0.5});
-  HUD.toast('برافو! الكلمة صح 🌟');
+  HUD.toast('أحسنت! الكلمة صحيحة 🌟');
   setTimeout(()=>Journey.complete(), 1800);
 }
 
