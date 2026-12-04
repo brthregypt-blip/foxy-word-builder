@@ -567,7 +567,9 @@ const Journey = (()=>{
     lines.forEach((t,i)=> x.fillText(t, 500, 540 + i*48));
     x.font = F(30); x.fillStyle = '#B3541E';
     x.fillText('⭐ ⭐ ⭐', 500, 640);
-    x.font = F(24); x.textAlign = 'left'; x.fillText(new Date().toLocaleDateString('ar-EG'), 70, 640);
+    x.font = F(24); x.textAlign = 'left';
+    const _d = new Date(), _p2 = (n)=> String(n).padStart(2,'0');
+    x.fillText([_p2(_d.getDate()), _p2(_d.getMonth()+1), _d.getFullYear()].join('/').replace(/[0-9]/g, c => '٠١٢٣٤٥٦٧٨٩'[+c]), 70, 640);
     x.textAlign = 'right'; x.fillText('Impact Hub × Foxy', 930, 640);
     return c;
   }
