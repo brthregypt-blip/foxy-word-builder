@@ -777,3 +777,60 @@ document.fonts.ready.then(()=>{ HUD.hideLoader(); Journey.start({gameId:'word-bu
 </html>
 
 <!-- deploy trigger 2026-12-05T08:26Z -->
+<script>
+/* foxy-cert-enhance v1 2026-12-05: child name from Impact Hub profile, auto-publish at last level, share */
+(function(){
+  function kidName(){
+    try{ var k=new URLSearchParams(location.search).get('kid'); if(k) return k; }catch(e){}
+    try{ return localStorage.getItem('foxy_kid_name')||localStorage.getItem('foxy_child_name')||''; }catch(e){ return ''; }
+  }
+  var autoTried=false, started=false;
+  function canvasOf(){ var h=document.getElementById('jv-cv'); return h? h.querySelector('canvas') : null; }
+  function relabel(t){ var b=document.getElementById('jv-share'); if(b) b.textContent=t; }
+  function addShare(){
+    var dl=document.getElementById('jv-dl');
+    if(!dl||document.getElementById('jv-ws')) return;
+    var b=document.createElement('button'); b.className='btn'; b.id='jv-ws'; b.textContent='📤 مشاركة الشهادة';
+    b.onclick=async function(){
+      var cv=canvasOf(); if(!cv) return;
+      var ne=document.getElementById('jv-name'); var nm=ne? ne.value.trim() : '';
+      try{
+        var blob=await new Promise(function(r){ cv.toBlob(r,'image/jpeg',0.92); });
+        var file=new File([blob],'foxy-certificate.jpg',{type:'image/jpeg'});
+        if(navigator.canShare && navigator.canShare({files:[file]})){
+          await navigator.share({files:[file],title:'شهادة فوكسي',text:'شهادة إنجاز'+(nm? ' - '+nm : '')});
+          return;
+        }
+      }catch(e){}
+      try{ var a=document.createElement('a'); a.href=cv.toDataURL('image/jpeg',0.92); a.download='foxy-certificate'+(nm? '-'+nm : '')+'.jpg'; document.body.appendChild(a); a.click(); a.remove(); }catch(e){}
+    };
+    dl.parentNode.insertBefore(b, dl);
+  }
+  function autoPost(){
+    if(autoTried) return;
+    if(window.parent===window) return;
+    var sh=document.getElementById('jv-share'); if(!sh) return;
+    autoTried=true;
+    setTimeout(function(){ try{ sh.click(); }catch(e){} }, 1000);
+    setTimeout(function(){ relabel('📔 نُشرت في يوميات Impact Hub'); }, 1800);
+  }
+  function tick(){
+    if(!canvasOf()) return;
+    var ne=document.getElementById('jv-name');
+    if(ne){
+      var k=kidName();
+      if(k && !ne.value){ ne.value=k; ne.dispatchEvent(new Event('input',{bubbles:true})); }
+      if(ne.value.trim()){ try{ localStorage.setItem('foxy_kid_name', ne.value.trim()); }catch(e){} }
+    }
+    addShare();
+    autoPost();
+  }
+  function start(){
+    if(started) return; started=true;
+    new MutationObserver(tick).observe(document.body,{childList:true,subtree:true});
+    setInterval(tick,1500);
+    tick();
+  }
+  if(document.readyState==='loading'){ document.addEventListener('DOMContentLoaded',start); } else { start(); }
+})();
+</script>
